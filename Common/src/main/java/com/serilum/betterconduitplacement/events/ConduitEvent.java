@@ -2,7 +2,7 @@ package com.serilum.betterconduitplacement.events;
 
 import com.serilum.betterconduitplacement.config.ConfigHandler;
 import com.serilum.betterconduitplacement.util.Util;
-import com.natamus.collective.functions.BlockFunctions;
+import com.serilum.collective.functions.BlockFunctions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;

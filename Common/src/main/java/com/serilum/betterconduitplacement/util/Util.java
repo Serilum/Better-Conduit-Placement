@@ -1,6 +1,6 @@
 package com.serilum.betterconduitplacement.util;
 
-import com.natamus.collective.functions.BlockFunctions;
+import com.serilum.collective.functions.BlockFunctions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;

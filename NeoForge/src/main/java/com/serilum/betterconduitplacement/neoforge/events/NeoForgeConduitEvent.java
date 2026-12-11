@@ -1,7 +1,7 @@
 package com.serilum.betterconduitplacement.neoforge.events;
 
 import com.serilum.betterconduitplacement.events.ConduitEvent;
-import com.natamus.collective.functions.WorldFunctions;
+import com.serilum.collective.functions.WorldFunctions;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
