@@ -1,57 +1,123 @@
 package com.serilum.betterconduitplacement.util;
 
+import com.serilum.betterconduitplacement.config.ConfigHandler;
 import com.serilum.collective.functions.BlockFunctions;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
 public class Util {
-	public final static List<Block> conduitblocks = new ArrayList<Block>(Arrays.asList(Blocks.PRISMARINE, Blocks.DARK_PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.SEA_LANTERN));
-	
-	public static BlockPos getNextLocation(Level world, BlockPos conduitpos) {
-		int n;
-		for (n = 0; n < 42; n++) {
-			BlockPos npos = getNextConduitPosition(conduitpos, n);
-			Block npblock = world.getBlockState(npos).getBlock();
-			if (!BlockFunctions.isOneOfBlocks(conduitblocks, npblock)) {
-				if (npblock.equals(Blocks.BEDROCK)) {
+	public final static List<Block> conduitBlocks = new ArrayList<>(Arrays.asList(Blocks.PRISMARINE, Blocks.DARK_PRISMARINE, Blocks.PRISMARINE_BRICKS, Blocks.SEA_LANTERN));
+
+	public static BlockPos getNextLocation(Level level, BlockPos conduitPos) {
+		for (int n = 0; n < 42; n++) {
+			BlockPos framePos = getNextConduitPosition(conduitPos, n);
+			Block frameBlock = level.getBlockState(framePos).getBlock();
+			if (!BlockFunctions.isOneOfBlocks(conduitBlocks, frameBlock)) {
+				if (frameBlock.equals(Blocks.BEDROCK)) {
 					return null;
 				}
-				return npos.immutable();
+				return framePos.immutable();
 			}
 		}
-		
-		if (n == 42) {
-			for (BlockPos np : BlockPos.betweenClosed(conduitpos.getX() - 1, conduitpos.getY() - 1, conduitpos.getZ() - 1, conduitpos.getX() + 1, conduitpos.getY() + 1, conduitpos.getZ() + 1)) {
-				Block nb = world.getBlockState(np).getBlock();
-				if (!nb.equals(Blocks.WATER) && !nb.equals(Blocks.CONDUIT) && !BlockFunctions.isOneOfBlocks(conduitblocks, nb)) {
-					world.setBlockAndUpdate(np, Blocks.WATER.defaultBlockState());
-				}
-			}
-		}
-		
+
 		return null;
 	}
-	
-	public static void destroyAllConduitBlocks(Level world, BlockPos conduitpos) {
+
+	private static boolean isFrameComplete(Level level, BlockPos conduitPos) {
 		for (int n = 0; n < 42; n++) {
-			BlockPos npos = getNextConduitPosition(conduitpos, n);
-			Block block = world.getBlockState(npos).getBlock();
-			if (BlockFunctions.isOneOfBlocks(conduitblocks, block)) {
-				world.setBlockAndUpdate(npos, Blocks.WATER.defaultBlockState());
-				ItemEntity ei = new ItemEntity(world, conduitpos.getX(), conduitpos.getY()+1, conduitpos.getZ(), new ItemStack(block, 1));
-				world.addFreshEntity(ei);
+			Block frameBlock = level.getBlockState(getNextConduitPosition(conduitPos, n)).getBlock();
+			if (!BlockFunctions.isOneOfBlocks(conduitBlocks, frameBlock)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	public static boolean fillInsideWithWater(ServerLevel level, BlockPos conduitPos, Player player) {
+		if (!isFrameComplete(level, conduitPos)) {
+			return false;
+		}
+
+		boolean filled = false;
+
+		for (BlockPos insidePos : BlockPos.betweenClosed(conduitPos.offset(-1, -1, -1), conduitPos.offset(1, 1, 1))) {
+			Block insideBlock = level.getBlockState(insidePos).getBlock();
+			if (insideBlock.equals(Blocks.WATER) || insideBlock.equals(Blocks.CONDUIT) || insideBlock.equals(Blocks.BEDROCK)) {
+				continue;
+			}
+
+			if (!BlockFunctions.isOneOfBlocks(conduitBlocks, insideBlock)) {
+				dropReplacedBlock(level, conduitPos, insidePos, player);
+				level.setBlockAndUpdate(insidePos, Blocks.WATER.defaultBlockState());
+				filled = true;
+			}
+		}
+
+		return filled;
+	}
+
+	public static void dropReplacedBlock(ServerLevel level, BlockPos conduitPos, BlockPos replacedPos, Player player) {
+		if (!ConfigHandler.dropReplacedBlockTopConduit) {
+			return;
+		}
+
+		ItemStack replacedStack = getReplacedBlockItem(level, replacedPos, player);
+		if (!replacedStack.isEmpty()) {
+			level.addFreshEntity(new ItemEntity(level, conduitPos.getX(), conduitPos.getY()+1, conduitPos.getZ(), replacedStack));
+		}
+	}
+
+	private static ItemStack getReplacedBlockItem(ServerLevel level, BlockPos pos, Player player) {
+		BlockState blockState = level.getBlockState(pos);
+		Block block = blockState.getBlock();
+
+		for (ItemStack dropStack : Block.getDrops(blockState, level, pos, level.getBlockEntity(pos), player, ItemStack.EMPTY)) {
+			if (dropStack.is(block.asItem())) {
+				return dropStack;
+			}
+		}
+
+		if (dropsWithOtherHalf(blockState)) {
+			return ItemStack.EMPTY;
+		}
+
+		return new ItemStack(block, 1);
+	}
+
+	private static boolean dropsWithOtherHalf(BlockState blockState) {
+		if (blockState.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+			return blockState.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF).equals(DoubleBlockHalf.UPPER);
+		}
+
+		return blockState.hasProperty(BlockStateProperties.BED_PART) && blockState.getValue(BlockStateProperties.BED_PART).equals(BedPart.FOOT);
+	}
+
+	public static void destroyAllConduitBlocks(Level level, BlockPos conduitPos) {
+		for (int n = 0; n < 42; n++) {
+			BlockPos framePos = getNextConduitPosition(conduitPos, n);
+			Block frameBlock = level.getBlockState(framePos).getBlock();
+			if (BlockFunctions.isOneOfBlocks(conduitBlocks, frameBlock)) {
+				level.setBlockAndUpdate(framePos, Blocks.WATER.defaultBlockState());
+				level.addFreshEntity(new ItemEntity(level, conduitPos.getX(), conduitPos.getY()+1, conduitPos.getZ(), new ItemStack(frameBlock, 1)));
 			}
 		}
 	}
-	
+
 	private static BlockPos getNextConduitPosition(BlockPos conduitpos, int count) {
 		return switch (count) {
 			case 0 -> conduitpos.above(2).east(2);

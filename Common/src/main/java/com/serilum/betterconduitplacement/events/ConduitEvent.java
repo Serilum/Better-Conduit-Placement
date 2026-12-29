@@ -4,9 +4,9 @@ import com.serilum.betterconduitplacement.config.ConfigHandler;
 import com.serilum.betterconduitplacement.util.Util;
 import com.serilum.collective.functions.BlockFunctions;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -19,72 +19,70 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class ConduitEvent {
-	public static InteractionResult onWaterClick(Player player, Level world, InteractionHand hand) {
-		ItemStack itemstack = player.getItemInHand(hand);
-		if (world.isClientSide()) {
+	public static InteractionResult onWaterClick(Player player, Level level, InteractionHand hand) {
+		ItemStack handStack = player.getItemInHand(hand);
+		if (level.isClientSide()) {
 			return InteractionResult.PASS;
 		}
-		
-		if (!itemstack.getItem().equals(Items.CONDUIT)) {
+
+		if (!handStack.getItem().equals(Items.CONDUIT)) {
 			return InteractionResult.PASS;
 		}
-		
+
 		Vec3 look = player.getLookAngle();
 		float distance = 2.0F;
 		double dx = player.getX() + (look.x * distance);
 		double dy = player.getY() + (look.y * distance) + 2;
 		double dz = player.getZ() + (look.z * distance);
-		
-		BlockPos frontpos = BlockPos.containing(dx, dy, dz);
-		
-		if (!world.getBlockState(frontpos).getBlock().equals(Blocks.WATER)) {
+
+		BlockPos frontPos = BlockPos.containing(dx, dy, dz);
+
+		if (!level.getBlockState(frontPos).getBlock().equals(Blocks.WATER)) {
 			return InteractionResult.PASS;
 		}
-		
-		world.setBlockAndUpdate(frontpos, Blocks.CONDUIT.defaultBlockState());
+
+		level.setBlockAndUpdate(frontPos, Blocks.CONDUIT.defaultBlockState());
 
 		if (!player.isCreative()) {
-			itemstack.shrink(1);
+			handStack.shrink(1);
 		}
 
 		return InteractionResult.SUCCESS;
 	}
-	
-	public static boolean onConduitClick(Level world, Player player, InteractionHand hand, BlockPos cpos, BlockHitResult hitVec) {
-		if (world.isClientSide()) {
+
+	public static boolean onConduitClick(Level level, Player player, InteractionHand hand, BlockPos conduitPos, BlockHitResult hitResult) {
+		if (level.isClientSide()) {
 			return true;
 		}
 
-		if (!world.getBlockState(cpos).getBlock().equals(Blocks.CONDUIT)) {
+		if (!level.getBlockState(conduitPos).getBlock().equals(Blocks.CONDUIT)) {
 			return true;
 		}
-		
-		ItemStack handstack = player.getItemInHand(hand);
-		if (!BlockFunctions.isOneOfBlocks(Util.conduitblocks, handstack)) {
+
+		ItemStack handStack = player.getItemInHand(hand);
+		if (!BlockFunctions.isOneOfBlocks(Util.conduitBlocks, handStack)) {
 			return true;
 		}
-		
+
+		ServerLevel serverLevel = (ServerLevel)level;
 		boolean set = false;
-		while (handstack.getCount() > 0) {
-			BlockPos nextpos = Util.getNextLocation(world, cpos);
-			if (nextpos == null) {
+
+		while (handStack.getCount() > 0) {
+			BlockPos nextPos = Util.getNextLocation(level, conduitPos);
+			if (nextPos == null) {
+				if (Util.fillInsideWithWater(serverLevel, conduitPos, player)) {
+					set = true;
+				}
 				break;
 			}
-			
-			Block block = world.getBlockState(nextpos).getBlock();
-			if (ConfigHandler.dropReplacedBlockTopConduit) {
-				if (!block.equals(Blocks.AIR) && !block.equals(Blocks.WATER)) {
-					ItemEntity ei = new ItemEntity(world, cpos.getX(), cpos.getY()+1, cpos.getZ(), new ItemStack(block, 1));
-					world.addFreshEntity(ei);
-				}
-			}
-			
-			world.setBlockAndUpdate(nextpos, Block.byItem(handstack.getItem()).defaultBlockState());
+
+			Util.dropReplacedBlock(serverLevel, conduitPos, nextPos, player);
+			level.setBlockAndUpdate(nextPos, Block.byItem(handStack.getItem()).defaultBlockState());
 
 			if (!player.isCreative()) {
-				handstack.shrink(1);
+				handStack.shrink(1);
 			}
-			
+
 			set = true;
 			if (!player.isShiftKeyDown()) {
 				break;
@@ -93,20 +91,20 @@ public class ConduitEvent {
 
 		return !set;
 	}
-	
-	public static void onBlockBreak(Level world, Player player, BlockPos bpos, BlockState state, BlockEntity blockEntity) {
-		if (world.isClientSide()) {
+
+	public static void onBlockBreak(Level level, Player player, BlockPos pos, BlockState state, BlockEntity blockEntity) {
+		if (level.isClientSide()) {
 			return;
 		}
-		
+
 		if (!ConfigHandler.breakConduitBlocks) {
 			return;
 		}
-		
+
 		if (!state.getBlock().equals(Blocks.CONDUIT)) {
 			return;
 		}
-		
-		Util.destroyAllConduitBlocks(world, bpos);
+
+		Util.destroyAllConduitBlocks(level, pos);
 	}
 }

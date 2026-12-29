@@ -18,7 +18,7 @@ public class ConfigHandler extends DuskConfig {
 			"If enabled, drops all conduit blocks when the conduit itself is broken."
 		));
 		configMetaData.put("dropReplacedBlockTopConduit", Arrays.asList(
-			"If enabled, when prismarine replaces a normal block that block is dropped on top of the conduit."
+			"If enabled, when prismarine or water replaces a normal block that block is dropped on top of the conduit."
 		));
 
 		DuskConfig.init(Reference.NAME, Reference.MOD_ID, ConfigHandler.class);
